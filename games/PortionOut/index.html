@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PortionOut</title>
+<style>
+  :root{
+    --bg:#13151a; --bg2:#0f1115;
+    --panel:#1b1e25; --panel2:#21252e;
+    --line:#2d323d; --line2:#3a4150;
+    --tx:#e6e8ee; --tx2:#9aa2b1; --tx3:#6b7382;
+    --a:#f0a95c; --a2:#c9832f;
+    --b:#58b6c8; --b2:#2f8699;
+    --ok:#7ed492; --ng:#e3796f;
+    --r:10px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:
+      radial-gradient(1100px 650px at 50% -12%, #1e222b 0%, transparent 62%),
+      var(--bg);
+    color:var(--tx);
+    font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP","Yu Gothic UI",Meiryo,sans-serif;
+    font-size:14px; line-height:1.7;
+    -webkit-font-smoothing:antialiased;
+    padding:18px 16px 40px;
+  }
+  .app{max-width:960px;margin:0 auto}
+
+  header{margin-bottom:18px}
+  h1{font-size:17px;font-weight:600;letter-spacing:.06em;display:flex;align-items:center;gap:10px}
+  h1 .mk{width:9px;height:9px;border-radius:2px;background:var(--a);box-shadow:14px 0 0 var(--b)}
+  h1 span.t{margin-left:14px}
+  .sub{color:var(--tx3);font-size:12px;margin-top:3px}
+
+  .stagebar{display:flex;flex-wrap:wrap;gap:5px;margin-top:14px}
+  .sbtn{
+    width:30px;height:30px;border:1px solid var(--line);background:var(--panel);
+    color:var(--tx2);border-radius:7px;font:inherit;font-size:12px;cursor:pointer;
+    transition:.15s; display:grid;place-items:center;
+  }
+  .sbtn:hover{border-color:var(--line2);color:var(--tx)}
+  .sbtn.on{background:var(--tx);color:#14161b;border-color:var(--tx);font-weight:600}
+  .sbtn.done{color:var(--ok);border-color:#2f4a38}
+  .sbtn.done.on{background:var(--ok);color:#10261a;border-color:var(--ok)}
+
+  main{display:grid;grid-template-columns:1fr 268px;gap:22px;align-items:start}
+  main>*{min-width:0}
+  @media(max-width:720px){main{grid-template-columns:1fr}}
+
+  .stagehead{display:flex;align-items:baseline;gap:9px;margin-bottom:12px}
+  .stagehead .n{font-size:12px;color:var(--tx3);letter-spacing:.1em}
+  .stagehead .ti{font-size:15px;font-weight:600}
+
+  /* ---- 箱 ---- */
+  .boxwrap{display:flex;justify-content:center;padding:4px 0 2px}
+  .box{
+    position:relative;border:1px solid var(--line2);border-radius:6px;
+    background:var(--bg2);
+    box-shadow:inset 0 2px 14px rgba(0,0,0,.5), 0 6px 22px rgba(0,0,0,.35);
+    touch-action:manipulation;
+  }
+  .box.shake{animation:sh .32s}
+  @keyframes sh{0%,100%{transform:translateX(0)}20%{transform:translateX(-5px)}40%{transform:translateX(5px)}60%{transform:translateX(-3px)}80%{transform:translateX(3px)}}
+  /* 下の層＝空白部分で見える線／上の層＝ブロックを横切って見える線。
+     これがあるので「ブロックが格子からずれている」ことが一目で分かる */
+  .gridlines{position:absolute;inset:0;pointer-events:none}
+  .gridlines.under{opacity:.55}
+  .gridlines.over{opacity:.5;mix-blend-mode:multiply}
+  .blocks{position:absolute;inset:0;overflow:hidden;border-radius:5px}
+  .blk{
+    position:absolute;border-radius:3px;
+    transition:left .26s cubic-bezier(.3,.7,.3,1), top .3s cubic-bezier(.45,0,.55,1), width .2s ease, opacity .22s ease, transform .22s ease;
+  }
+  .blk[data-c="0"]{background:linear-gradient(180deg,var(--a) 0%,var(--a2) 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}
+  .blk[data-c="1"]{background:linear-gradient(180deg,var(--b) 0%,var(--b2) 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.28)}
+  .blk .mk{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);opacity:.3}
+  .blk[data-c="0"] .mk{width:5px;height:5px;border-radius:50%;background:#3a2404}
+  .blk[data-c="1"] .mk{width:5px;height:5px;background:#05272f;transform:translate(-50%,-50%) rotate(45deg)}
+  .blk.gone{opacity:0;transform:scale(.55)}
+  .cut{position:absolute;inset:0;pointer-events:none}
+  .cc{
+    position:absolute;border:1.5px dashed rgba(255,255,255,.75);border-radius:2px;
+    background:rgba(255,255,255,.1);
+    transition:left .07s linear, top .07s linear;
+  }
+  .cut.ok .cc{border-color:var(--ok);background:rgba(126,212,146,.17)}
+  .cut.ng .cc{border-color:rgba(227,121,111,.8);background:rgba(227,121,111,.1)}
+
+  .legend{display:flex;gap:14px;justify-content:center;margin-top:9px;font-size:11px;color:var(--tx3);align-items:center}
+  .legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;vertical-align:0}
+  .legend i.a{background:var(--a)} .legend i.b{background:var(--b)}
+  .legend .hintline{opacity:.75}
+
+  /* ---- 読み取り ---- */
+  .readout{
+    margin:14px auto 0;max-width:340px;border:1px solid var(--line);border-radius:var(--r);
+    background:var(--panel);padding:10px 14px;
+  }
+  .readout.bad{border-color:#4a3330}
+  .readout.good{border-color:#33543c}
+  .ro-top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+  .ro-l{font-size:11px;color:var(--tx3);letter-spacing:.08em}
+  .ro-v{font-variant-numeric:tabular-nums;font-size:15px;font-weight:600}
+  .ro-st{font-size:12px;font-weight:600}
+  .ro-st.ok{color:var(--ok)} .ro-st.ng{color:var(--ng)}
+  .ro-sub{font-size:11.5px;color:var(--tx3);margin-top:2px;font-variant-numeric:tabular-nums}
+  .sw{display:inline-block;width:8px;height:8px;border-radius:2px;vertical-align:1px;margin-right:4px}
+  .sw.a{background:var(--a)} .sw.b{background:var(--b)}
+
+  /* ---- 型 ---- */
+  .tools{display:flex;gap:8px;justify-content:center;margin-top:14px;flex-wrap:wrap}
+  .tool{
+    border:1px solid var(--line);background:var(--panel);border-radius:9px;padding:8px 10px 7px;
+    cursor:pointer;transition:.15s;display:flex;flex-direction:column;align-items:center;gap:5px;min-width:62px;
+  }
+  .tool:hover{border-color:var(--line2)}
+  .tool.on{border-color:var(--tx2);background:var(--panel2);box-shadow:0 0 0 1px var(--tx2) inset}
+  .tool .gl{display:grid;gap:1px}
+  .tool .gl i{width:9px;height:9px;border-radius:1.5px;background:var(--line2)}
+  .tool.on .gl i{background:var(--tx2)}
+  .tool .gl i.f{background:var(--tx2)}
+  .tool.on .gl i.f{background:var(--tx)}
+  .tool .nm{font-size:10.5px;color:var(--tx3);letter-spacing:.04em}
+  .tool.on .nm{color:var(--tx2)}
+
+  .acts{display:flex;gap:7px;justify-content:center;margin-top:14px;flex-wrap:wrap}
+  button.b{
+    border:1px solid var(--line);background:var(--panel);color:var(--tx2);
+    border-radius:8px;padding:7px 13px;font:inherit;font-size:12.5px;cursor:pointer;transition:.15s;
+  }
+  button.b:hover:not(:disabled){border-color:var(--line2);color:var(--tx)}
+  button.b:disabled{opacity:.4;cursor:default}
+  button.b.pri{background:var(--tx);color:#14161b;border-color:var(--tx);font-weight:600}
+  button.b.pri:hover:not(:disabled){background:#fff;color:#14161b}
+
+  .msg{text-align:center;font-size:12.5px;margin-top:12px;min-height:20px;color:var(--tx3)}
+  .msg.ng{color:var(--ng)} .msg.ok{color:var(--ok)} .msg.warn{color:var(--a)}
+
+  /* ---- 要求リスト ---- */
+  .card{border:1px solid var(--line);border-radius:var(--r);background:var(--panel);overflow:hidden}
+  .card h2{font-size:11px;font-weight:600;color:var(--tx3);letter-spacing:.1em;padding:10px 13px 8px;border-bottom:1px solid var(--line)}
+  .req{display:flex;align-items:center;gap:10px;padding:9px 13px;border-bottom:1px solid #22262e;font-size:13px}
+  .req:last-child{border-bottom:none}
+  .req .i{width:18px;height:18px;border-radius:5px;border:1px solid var(--line2);color:var(--tx3);
+    font-size:10px;display:grid;place-items:center;flex:none;font-variant-numeric:tabular-nums}
+  .req .rt{font-variant-numeric:tabular-nums;color:var(--tx2)}
+  .req .pc{margin-left:auto;font-size:10.5px;color:var(--tx3);font-variant-numeric:tabular-nums}
+  .req.cur{background:var(--panel2)}
+  .req.cur .i{border-color:var(--tx);background:var(--tx);color:#14161b;font-weight:700}
+  .req.cur .rt{color:var(--tx);font-weight:600}
+  .req.done .i{border-color:#2f4a38;background:#1d2c22;color:var(--ok)}
+  .req.done .rt{color:var(--tx3)}
+  .req.done .pc{color:var(--tx3)}
+
+  .note{margin-top:14px;font-size:11.5px;color:var(--tx3);line-height:1.75}
+  details{border:1px solid var(--line);border-radius:var(--r);background:var(--panel);margin-top:14px}
+  summary{padding:9px 13px;cursor:pointer;font-size:12px;color:var(--tx2);list-style:none}
+  summary::-webkit-details-marker{display:none}
+  summary::before{content:'▸ ';color:var(--tx3)}
+  details[open] summary::before{content:'▾ '}
+  .dbody{padding:0 13px 12px;font-size:11.5px;color:var(--tx3);line-height:1.8}
+  .dbody p+p{margin-top:7px}
+  .dbody b{color:var(--tx2);font-weight:600}
+  kbd{border:1px solid var(--line2);border-bottom-width:2px;border-radius:4px;padding:0 4px;font-size:10px;color:var(--tx2);font-family:inherit}
+
+  /* ---- クリア ---- */
+  .veil{position:fixed;inset:0;background:rgba(10,11,14,.82);display:grid;place-items:center;z-index:9;opacity:0;pointer-events:none;transition:.25s}
+  .veil.on{opacity:1;pointer-events:auto}
+  .dlg{background:var(--panel);border:1px solid var(--line2);border-radius:14px;padding:26px 30px;text-align:center;max-width:320px;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+  .dlg .big{font-size:19px;font-weight:600;margin-bottom:5px}
+  .dlg .sm{font-size:12.5px;color:var(--tx3);margin-bottom:18px}
+  .dlg .row{display:flex;gap:8px;justify-content:center}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1><i class="mk"></i><span class="t">PortionOut</span></h1>
+    <div class="sub">要求された色の割合どおりに、1回ずつくり抜く</div>
+    <div class="stagebar" id="stagebar"></div>
+  </header>
+
+  <main>
+    <section>
+      <div class="stagehead">
+        <span class="n" id="stn"></span>
+        <span class="ti" id="stt"></span>
+      </div>
+
+      <div class="boxwrap">
+        <div class="box" id="box">
+          <div class="gridlines under" id="gridU"></div>
+          <div class="blocks" id="blocks"></div>
+          <div class="gridlines over" id="gridO"></div>
+          <div class="cut" id="cut"></div>
+        </div>
+      </div>
+      <div class="legend">
+        <span><i class="sw a"></i>色A</span>
+        <span><i class="sw b"></i>色B</span>
+        <span class="hintline" id="gridnote">細い線が本来の格子</span>
+      </div>
+
+      <div class="readout" id="readout">
+        <div class="ro-top">
+          <div>
+            <div class="ro-l">型の中身</div>
+            <div class="ro-v" id="roV">—</div>
+          </div>
+          <div class="ro-st" id="roSt"></div>
+        </div>
+        <div class="ro-sub" id="roSub">箱の上で型を動かしてください</div>
+      </div>
+
+      <div class="tools" id="tools"></div>
+
+      <div class="acts">
+        <button class="b pri" id="bCut">くり抜く</button>
+        <button class="b" id="bUndo">1手戻す</button>
+        <button class="b" id="bReset">やり直す</button>
+        <button class="b" id="bHint">ヒント</button>
+      </div>
+
+      <div class="msg" id="msg"></div>
+    </section>
+
+    <aside>
+      <div class="card">
+        <h2>要求リスト（上から順に）</h2>
+        <div id="reqs"></div>
+      </div>
+
+      <details>
+        <summary>あそびかた</summary>
+        <div class="dbody">
+          <p>箱には<b>2色のブロック</b>が詰まっています。要求リストは<b>上から順に</b>片づけます。</p>
+          <p>型をひとつ選び、箱のどこか1箇所に当ててくり抜きます。<b>くり抜いた中の色の比</b>が要求どおりなら、その要求は達成です。</p>
+          <p>くり抜くと、残ったブロックは<b>下に落ちて、各行が中央に寄ります</b>。これが落ち着くまで繰り返されます。</p>
+          <p>行に残るブロックの数が偶数か奇数かで中央の位置が変わるため、ブロックは<b>半マスずれる</b>ことがあります。ずれた列を抜くと、ブロックの半分だけを取ることもできます。</p>
+          <p>型の中に<b>空白があっても構いません</b>。空白は数えず、取れた色だけで比を見ます。</p>
+          <p>各ステージには、すべての要求をぴったり満たす手順が必ずあります。</p>
+          <p style="margin-top:9px"><kbd>←→↑↓</kbd> 位置　<kbd>Enter</kbd> くり抜く　<kbd>1</kbd>–<kbd>3</kbd> 型　<kbd>Z</kbd> 戻す　<kbd>R</kbd> やり直し</p>
+        </div>
+      </details>
+
+      <div class="note" id="stnote"></div>
+    </aside>
+  </main>
+</div>
+
+<div class="veil" id="veil">
+  <div class="dlg">
+    <div class="big" id="dBig"></div>
+    <div class="sm" id="dSm"></div>
+    <div class="row" id="dRow"></div>
+  </div>
+</div>
+
+<script>/* ============================================================
+   グリッド破壊パズル — 共通エンジン
+   位置・幅はすべて整数単位 (1マス = U units) で持つ。
+   中央揃えで 1/2, 1/4, ... のずれが出るため、U は 2 の冪にする。
+   ============================================================ */
+(function (global) {
+  'use strict';
+
+  var U = 1 << 20; // 1マスの単位数（2^20。20回の半分割まで厳密）
+
+  /* ---------- 型（くり抜きの形） ---------- */
+  var SHAPE_DEFS = {
+    dot:  { label: '1',    cells: [[0,0]] },
+    i2h:  { label: '横2',  cells: [[0,0],[1,0]] },
+    i2v:  { label: '縦2',  cells: [[0,0],[0,1]] },
+    i3h:  { label: '横3',  cells: [[0,0],[1,0],[2,0]] },
+    i3v:  { label: '縦3',  cells: [[0,0],[0,1],[0,2]] },
+    i4h:  { label: '横4',  cells: [[0,0],[1,0],[2,0],[3,0]] },
+    o4:   { label: '田',   cells: [[0,0],[1,0],[0,1],[1,1]] },
+    l3a:  { label: 'L',    cells: [[0,0],[0,1],[1,1]] },
+    l3b:  { label: 'J',    cells: [[1,0],[0,1],[1,1]] },
+    l3c:  { label: 'Γ',    cells: [[0,0],[1,0],[0,1]] },
+    l3d:  { label: '⌐',    cells: [[0,0],[1,0],[1,1]] },
+    t4:   { label: 'T',    cells: [[0,0],[1,0],[2,0],[1,1]] },
+    s4:   { label: 'S',    cells: [[1,0],[2,0],[0,1],[1,1]] },
+    z4:   { label: 'Z',    cells: [[0,0],[1,0],[1,1],[2,1]] },
+    gaph: { label: '横両端', cells: [[0,0],[2,0]] },
+    gapv: { label: '縦両端', cells: [[0,0],[0,2]] },
+    plus: { label: '十',   cells: [[1,0],[0,1],[1,1],[2,1],[1,2]] },
+    l4:   { label: 'L4',   cells: [[0,0],[0,1],[0,2],[1,2]] },
+    u5:   { label: 'U',    cells: [[0,0],[2,0],[0,1],[1,1],[2,1]] },
+    diag: { label: '斜',   cells: [[0,0],[1,1]] }
+  };
+
+  Object.keys(SHAPE_DEFS).forEach(function (k) {
+    var s = SHAPE_DEFS[k];
+    s.key = k;
+    s.w = Math.max.apply(null, s.cells.map(function (c) { return c[0]; })) + 1;
+    s.h = Math.max.apply(null, s.cells.map(function (c) { return c[1]; })) + 1;
+    // 行ごとのカバー列（マージ済み・マス単位）
+    s.byRow = [];
+    for (var dy = 0; dy < s.h; dy++) {
+      var xs = s.cells.filter(function (c) { return c[1] === dy; })
+                      .map(function (c) { return c[0]; })
+                      .sort(function (a, b) { return a - b; });
+      var ivs = [];
+      xs.forEach(function (x) {
+        if (ivs.length && ivs[ivs.length - 1][1] === x) ivs[ivs.length - 1][1] = x + 1;
+        else ivs.push([x, x + 1]);
+      });
+      s.byRow.push(ivs);
+    }
+  });
+
+  function shape(key) { return SHAPE_DEFS[key]; }
+
+  /* ---------- 盤面 ---------- */
+  // board = { W, H, rows: [ [ {id,color,x0,x1}, ... ] ], nextId }
+  // color: 0 = A, 1 = B。x0/x1 は units。各行は x0 昇順。
+
+  function makeBoard(W, H, grid) {
+    var rows = [], id = 1;
+    for (var y = 0; y < H; y++) {
+      var row = [];
+      for (var x = 0; x < W; x++) {
+        var c = grid[y][x];
+        if (c === 0 || c === 1) row.push({ id: id++, color: c, x0: x * U, x1: (x + 1) * U });
+      }
+      rows.push(row);
+    }
+    return { W: W, H: H, rows: rows, nextId: id };
+  }
+
+  function cloneBoard(b) {
+    return {
+      W: b.W, H: b.H, nextId: b.nextId,
+      rows: b.rows.map(function (r) {
+        return r.map(function (k) { return { id: k.id, color: k.color, x0: k.x0, x1: k.x1 }; });
+      })
+    };
+  }
+
+  function boardKey(b) {
+    var out = [];
+    for (var y = 0; y < b.H; y++) {
+      var r = b.rows[y], parts = [];
+      for (var i = 0; i < r.length; i++) parts.push(r[i].color + ':' + r[i].x0 + ':' + r[i].x1);
+      out.push(parts.join(','));
+    }
+    return out.join('/');
+  }
+
+  function countColors(b) {
+    var a = 0, bb = 0;
+    for (var y = 0; y < b.H; y++) for (var i = 0; i < b.rows[y].length; i++) {
+      var k = b.rows[y][i];
+      if (k.color === 0) a += k.x1 - k.x0; else bb += k.x1 - k.x0;
+    }
+    return [a, bb];
+  }
+
+  /* ---------- 物理：落下 → 中央揃え を安定するまで反復 ---------- */
+
+  function overlaps(row, x0, x1) {
+    for (var i = 0; i < row.length; i++) if (row[i].x0 < x1 && x0 < row[i].x1) return true;
+    return false;
+  }
+
+  function byX(p, q) { return p.x0 - q.x0; }
+
+  function settle(b) {
+    for (var pass = 0; pass < 400; pass++) {
+      var changed = false;
+
+      // 重力：真下が空いている限り1行ずつ落とす
+      var falling = true;
+      while (falling) {
+        falling = false;
+        for (var y = b.H - 2; y >= 0; y--) {
+          var row = b.rows[y], below = b.rows[y + 1];
+          for (var i = row.length - 1; i >= 0; i--) {
+            var k = row[i];
+            if (!overlaps(below, k.x0, k.x1)) {
+              row.splice(i, 1);
+              below.push(k);
+              below.sort(byX);
+              falling = true; changed = true;
+            }
+          }
+        }
+      }
+
+      // 中央揃え：行ごとに隙間を詰めて中央に寄せる
+      for (var y2 = 0; y2 < b.H; y2++) {
+        var r = b.rows[y2];
+        if (!r.length) continue;
+        r.sort(byX);
+        var S = 0;
+        for (var j = 0; j < r.length; j++) S += r[j].x1 - r[j].x0;
+        var free = b.W * U - S;
+        if (free % 2 !== 0) throw new Error('unit underflow: increase U');
+        var x = free / 2;
+        for (var j2 = 0; j2 < r.length; j2++) {
+          var w = r[j2].x1 - r[j2].x0;
+          if (r[j2].x0 !== x) changed = true;
+          r[j2].x0 = x; r[j2].x1 = x + w;
+          x += w;
+        }
+      }
+
+      if (!changed) return b;
+    }
+    throw new Error('settle did not converge');
+  }
+
+  /* ---------- くり抜き ---------- */
+
+  function subtract(x0, x1, ivs) {
+    var pieces = [[x0, x1]];
+    for (var i = 0; i < ivs.length; i++) {
+      var c0 = ivs[i][0], c1 = ivs[i][1], next = [];
+      for (var j = 0; j < pieces.length; j++) {
+        var p0 = pieces[j][0], p1 = pieces[j][1];
+        if (c1 <= p0 || c0 >= p1) { next.push([p0, p1]); continue; }
+        if (p0 < c0) next.push([p0, c0]);
+        if (c1 < p1) next.push([c1, p1]);
+      }
+      pieces = next;
+    }
+    return pieces;
+  }
+
+  // 置けるか（箱の内側に収まるか）
+  function canPlace(b, sh, px, py) {
+    return px >= 0 && py >= 0 && px + sh.w <= b.W && py + sh.h <= b.H;
+  }
+
+  // くり抜いた量だけを計算（盤面は変えない）
+  function measure(b, sh, px, py) {
+    if (!canPlace(b, sh, px, py)) return null;
+    var got = [0, 0];
+    for (var dy = 0; dy < sh.h; dy++) {
+      var y = py + dy, row = b.rows[y];
+      var ivs = sh.byRow[dy].map(function (iv) { return [(px + iv[0]) * U, (px + iv[1]) * U]; });
+      if (!ivs.length) continue;
+      for (var i = 0; i < row.length; i++) {
+        var k = row[i], w = k.x1 - k.x0, left = 0;
+        var pieces = subtract(k.x0, k.x1, ivs);
+        for (var j = 0; j < pieces.length; j++) left += pieces[j][1] - pieces[j][0];
+        got[k.color] += w - left;
+      }
+    }
+    return got;
+  }
+
+  // くり抜くだけ（落下・中央揃えをしない。演出用）
+  function cutOnly(b, sh, px, py) {
+    if (!canPlace(b, sh, px, py)) return null;
+    var nb = cloneBoard(b), got = [0, 0];
+    for (var dy = 0; dy < sh.h; dy++) {
+      var y = py + dy;
+      var ivs = sh.byRow[dy].map(function (iv) { return [(px + iv[0]) * U, (px + iv[1]) * U]; });
+      if (!ivs.length) continue;
+      var row = nb.rows[y], out = [];
+      for (var i = 0; i < row.length; i++) {
+        var k = row[i], pieces = subtract(k.x0, k.x1, ivs), left = 0;
+        for (var j = 0; j < pieces.length; j++) {
+          left += pieces[j][1] - pieces[j][0];
+          out.push({
+            id: j === 0 ? k.id : nb.nextId++,
+            color: k.color, x0: pieces[j][0], x1: pieces[j][1]
+          });
+        }
+        got[k.color] += (k.x1 - k.x0) - left;
+      }
+      nb.rows[y] = out;
+    }
+    return { board: nb, got: got };
+  }
+
+  // くり抜いて落下・中央揃えまで行う（新しい盤面を返す）
+  function applyCut(b, sh, px, py) {
+    var r = cutOnly(b, sh, px, py);
+    if (!r) return null;
+    settle(r.board);
+    return r;
+  }
+
+  /* ---------- 割合 ---------- */
+
+  function gcd(a, b) { while (b) { var t = a % b; a = b; b = t; } return a; }
+
+  function reduceRatio(a, b) {
+    if (a === 0 && b === 0) return [0, 0];
+    var g = gcd(a, b) || 1;
+    return [a / g, b / g];
+  }
+
+  // got = [areaA, areaB] (units)、req = [a, b]（既約）
+  function matches(got, req) {
+    if (got[0] + got[1] <= 0) return false;
+    return got[0] * req[1] === got[1] * req[0];
+  }
+
+  /* ---------- 手の列挙 / 解の探索 ---------- */
+
+  function allPlacements(b, shapeKeys) {
+    var out = [];
+    for (var s = 0; s < shapeKeys.length; s++) {
+      var sh = shape(shapeKeys[s]);
+      for (var py = 0; py + sh.h <= b.H; py++)
+        for (var px = 0; px + sh.w <= b.W; px++)
+          out.push({ s: s, px: px, py: py, shape: sh });
+    }
+    return out;
+  }
+
+  // 現在の要求を満たす手だけを返す
+  function matchingMoves(b, shapeKeys, req) {
+    var out = [], all = allPlacements(b, shapeKeys);
+    for (var i = 0; i < all.length; i++) {
+      var m = all[i], got = measure(b, m.shape, m.px, m.py);
+      if (got && matches(got, req)) out.push({ s: m.s, px: m.px, py: m.py, got: got });
+    }
+    return out;
+  }
+
+  // 解の個数を数える（limit で打ち切り）。firstPath に最初に見つけた解を入れる
+  // budget を超えたら -1（不明）を返す
+  function solveCount(b, shapeKeys, reqs, limit, firstPath, budget) {
+    var memo = Object.create(null);
+    var found = null;
+    var nodes = 0;
+    var cap = budget || Infinity;
+    var OVER = {};
+
+    function rec(board, depth, path) {
+      if (++nodes > cap) throw OVER;
+      if (depth === reqs.length) {
+        if (!found) found = path.slice();
+        return 1;
+      }
+      var key = depth + '|' + boardKey(board);
+      if (memo[key] !== undefined && found) return memo[key];
+      var total = 0;
+      var moves = matchingMoves(board, shapeKeys, reqs[depth]);
+      for (var i = 0; i < moves.length; i++) {
+        var m = moves[i];
+        var r = applyCut(board, shape(shapeKeys[m.s]), m.px, m.py);
+        path.push({ s: m.s, px: m.px, py: m.py });
+        total += rec(r.board, depth + 1, path);
+        path.pop();
+        if (total >= limit) break;
+      }
+      memo[key] = total;
+      return total;
+    }
+
+    var n;
+    try { n = rec(b, 0, []); }
+    catch (e) { if (e === OVER) return -1; throw e; }
+    if (firstPath && found) for (var i = 0; i < found.length; i++) firstPath.push(found[i]);
+    return n;
+  }
+
+  var api = {
+    U: U, SHAPE_DEFS: SHAPE_DEFS, shape: shape,
+    makeBoard: makeBoard, cloneBoard: cloneBoard, boardKey: boardKey, countColors: countColors,
+    settle: settle, canPlace: canPlace, measure: measure, applyCut: applyCut, cutOnly: cutOnly,
+    reduceRatio: reduceRatio, matches: matches,
+    allPlacements: allPlacements, matchingMoves: matchingMoves, solveCount: solveCount
+  };
+
+  global.Engine = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+</script>
+<script>var STAGES = [{"id":1,"title":"取ってみる","note":"2マス×2マスの型だけ。くり抜くと残りが下に落ち、各行が中央に寄ります。","W":5,"H":3,"grid":[[1,1,0,1,0],[0,1,0,1,0],[0,1,0,1,0]],"shapes":["o4"],"reqs":[[1,1],[1,2]],"solution":[{"s":0,"px":0,"py":1},{"s":0,"px":0,"py":1}],"solCount":1},{"id":2,"title":"型を選ぶ","note":"2つの型から選べます。同じ割合でも、どの型で取るかで次の盤面が変わります。","W":6,"H":4,"grid":[[0,1,0,1,1,0],[0,1,1,0,1,0],[0,1,0,1,0,1],[1,0,1,1,1,0]],"shapes":["i2h","o4"],"reqs":[[1,1],[3,1]],"solution":[{"s":1,"px":3,"py":1},{"s":1,"px":3,"py":0}],"solCount":3},{"id":3,"title":"半マスのずれ","note":"行に残るブロックが偶数個になると、中央の位置がマスの境目に来るため、ブロックが半マスずれます。ずれた行を抜けば、ブロックの半分だけを取れます。","W":7,"H":4,"grid":[[0,1,1,0,1,1,0],[1,0,1,0,1,1,1],[0,0,1,1,0,0,1],[1,0,1,1,0,1,0]],"shapes":["i3h"],"reqs":[[1,2],[1,0],[2,3]],"solution":[{"s":0,"px":1,"py":2},{"s":0,"px":3,"py":2},{"s":0,"px":4,"py":1}],"solCount":2},{"id":4,"title":"1マスで2色","note":"ずれた行に1マスの型を当てると、隣り合う2色をまたいで取れます。格子どおりなら、1マスの型では1色しか取れません。","W":7,"H":4,"grid":[[1,1,0,0,1,0,0],[1,1,1,1,1,0,0],[0,1,0,1,0,1,1],[1,1,0,0,0,0,0]],"shapes":["dot","i3h"],"reqs":[[1,0],[3,2],[3,1]],"solution":[{"s":0,"px":0,"py":2},{"s":1,"px":0,"py":0},{"s":0,"px":3,"py":0}],"solCount":1},{"id":5,"title":"縦と四角","note":"縦2マスの型は列の高さを2つ削るので、ずれを作りやすい型です。","W":7,"H":5,"grid":[[0,1,0,1,0,1,1],[1,0,1,0,0,0,0],[1,1,0,1,0,1,0],[1,0,1,0,1,1,1],[0,0,1,0,0,1,0]],"shapes":["o4","i2v"],"reqs":[[1,1],[2,1],[4,3]],"solution":[{"s":0,"px":3,"py":2},{"s":0,"px":5,"py":1},{"s":0,"px":4,"py":1}],"solCount":1},{"id":6,"title":"三つの型","note":"型が3種類。どの要求にどの型を当てるかの組み合わせを考えます。","W":7,"H":5,"grid":[[0,1,1,1,0,0,1],[1,0,1,0,1,0,1],[0,1,0,0,0,0,1],[0,0,0,0,0,1,1],[1,0,1,1,1,1,1]],"shapes":["dot","i2h","i3v"],"reqs":[[1,0],[3,2],[1,4],[3,2]],"solution":[{"s":0,"px":1,"py":1},{"s":2,"px":0,"py":0},{"s":2,"px":0,"py":0},{"s":1,"px":0,"py":2}],"solCount":3},{"id":7,"title":"L字の向き","note":"2つのL字は向きが違うだけですが、空白の抱え方が変わります。","W":7,"H":5,"grid":[[1,1,0,1,1,0,1],[1,1,1,1,1,1,1],[1,0,0,0,1,1,0],[0,1,1,1,1,0,1],[1,1,0,1,0,0,1]],"shapes":["l3a","l3d"],"reqs":[[1,2],[2,3],[4,1],[2,3]],"solution":[{"s":1,"px":1,"py":3},{"s":1,"px":5,"py":1},{"s":0,"px":0,"py":2},{"s":1,"px":4,"py":0}],"solCount":1},{"id":8,"title":"空白を抱える","note":"両端だけの型は、真ん中の1マスを飛ばして取ります。型の中の空白は割合に数えません。","W":7,"H":6,"grid":[[0,1,0,1,0,1,0],[1,0,0,0,1,0,1],[0,0,0,0,0,1,0],[1,0,0,0,1,0,1],[0,1,0,1,0,1,0],[1,0,1,0,1,0,1]],"shapes":["gaph","o4","dot"],"reqs":[[1,0],[1,3],[1,4],[1,2]],"solution":[{"s":2,"px":6,"py":2},{"s":1,"px":5,"py":2},{"s":1,"px":5,"py":1},{"s":0,"px":3,"py":0}],"solCount":2},{"id":9,"title":"五つの要求","note":"要求が5つ。先の要求のために、どの色をどこに残すかを考える必要があります。","W":7,"H":6,"grid":[[1,1,0,0,0,1,0],[0,0,1,1,1,0,1],[0,1,0,1,0,1,0],[1,0,0,0,1,1,1],[0,0,1,1,0,1,0],[1,0,0,0,1,1,1]],"shapes":["t4","i2v","dot"],"reqs":[[1,1],[4,1],[2,1],[1,5],[3,4]],"solution":[{"s":0,"px":0,"py":0},{"s":0,"px":0,"py":0},{"s":2,"px":2,"py":0},{"s":0,"px":0,"py":1},{"s":0,"px":4,"py":2}],"solCount":2},{"id":10,"title":"仕上げ","note":"箱は9マス幅。ずれたブロックを抜くとさらに細かくずれるので、半マスより小さい端数も使います。型の中身の表示をよく見てください。","W":9,"H":6,"grid":[[0,1,0,1,0,1,1,1,0],[0,0,0,0,1,0,1,0,1],[0,1,0,1,0,1,1,0,0],[0,0,1,0,1,1,0,0,1],[0,1,1,1,0,1,0,1,1],[0,0,0,1,1,0,1,0,1]],"shapes":["plus","i3h","dot"],"reqs":[[1,2],[5,4],[3,4],[3,5],[4,5]],"solution":[{"s":1,"px":4,"py":1},{"s":0,"px":6,"py":0},{"s":1,"px":6,"py":1},{"s":2,"px":6,"py":1},{"s":0,"px":5,"py":0}],"solCount":1}];</script>
+<script>
+(function(){
+'use strict';
+var E = Engine, U = E.U;
+var $ = function(id){ return document.getElementById(id); };
+
+var box=$('box'), blocksEl=$('blocks'), cutEl=$('cut'), gridU=$('gridU'), gridO=$('gridO');
+var stage=null, board=null, reqIdx=0, hist=[], toolIdx=0, aim=null, cell=46, cleared={};
+var blockEls=new Map(), cutCells=[], busy=false;
+
+try{ cleared = JSON.parse(localStorage.getItem('portionout_cleared')||'{}'); }catch(e){ cleared={}; }
+function saveCleared(){ try{ localStorage.setItem('portionout_cleared', JSON.stringify(cleared)); }catch(e){} }
+
+/* ---------- 表示用の数値整形 ---------- */
+function num(u){
+  var v = u/U;
+  if (Math.abs(v-Math.round(v))<1e-9) return String(Math.round(v));
+  var s = v.toFixed(3).replace(/0+$/,'').replace(/\.$/,'');
+  return s;
+}
+
+/* ---------- ステージ一覧 ---------- */
+function buildStagebar(){
+  var bar=$('stagebar'); bar.innerHTML='';
+  STAGES.forEach(function(st,i){
+    var b=document.createElement('button');
+    b.className='sbtn'+(cleared[st.id]?' done':'')+(stage&&stage.id===st.id?' on':'');
+    b.textContent=st.id;
+    b.title='ステージ '+st.id+'：'+st.title;
+    b.onclick=function(){ load(i); };
+    bar.appendChild(b);
+  });
+}
+
+/* ---------- 型 ---------- */
+function buildTools(){
+  var w=$('tools'); w.innerHTML='';
+  stage.shapes.forEach(function(key,i){
+    var sh=E.shape(key);
+    var t=document.createElement('button');
+    t.className='tool'+(i===toolIdx?' on':'');
+    var g=document.createElement('div'); g.className='gl';
+    g.style.gridTemplateColumns='repeat('+sh.w+',9px)';
+    for(var dy=0;dy<sh.h;dy++) for(var dx=0;dx<sh.w;dx++){
+      var cellOn=sh.cells.some(function(c){return c[0]===dx&&c[1]===dy;});
+      var i2=document.createElement('i'); if(cellOn) i2.className='f';
+      else i2.style.background='transparent';
+      g.appendChild(i2);
+    }
+    var nm=document.createElement('div'); nm.className='nm';
+    nm.textContent=(stage.shapes.length>1?(i+1)+' · ':'')+sh.cells.length+'マス';
+    t.appendChild(g); t.appendChild(nm);
+    t.onclick=function(){ toolIdx=i; buildTools(); clampAim(); renderCut(); };
+    w.appendChild(t);
+  });
+}
+
+/* ---------- 要求リスト ---------- */
+function renderReqs(){
+  var w=$('reqs'); w.innerHTML='';
+  stage.reqs.forEach(function(r,i){
+    var d=document.createElement('div');
+    d.className='req'+(i<reqIdx?' done':'')+(i===reqIdx?' cur':'');
+    var tot=r[0]+r[1];
+    var pc = tot? Math.round(r[0]/tot*100) : 0;
+    d.innerHTML='<span class="i">'+(i<reqIdx?'✓':(i+1))+'</span>'+
+      '<span class="rt"><span class="sw a"></span>'+r[0]+' : '+r[1]+'<span class="sw b" style="margin-left:6px"></span></span>'+
+      '<span class="pc">'+(r[1]===0?'Aのみ':r[0]===0?'Bのみ':'A '+pc+'%')+'</span>';
+    w.appendChild(d);
+  });
+}
+
+/* ---------- 盤面描画 ---------- */
+function layout(){
+  var avail=Math.min(box.parentElement.clientWidth,
+                     document.documentElement.clientWidth-34, 600);
+  cell=Math.max(24, Math.min(56, Math.floor((avail-6)/stage.W)));
+  box.style.width=(cell*stage.W)+'px';
+  box.style.height=(cell*stage.H)+'px';
+  function lines(col){
+    return 'repeating-linear-gradient(90deg,'+col+' 0 1px,transparent 1px '+cell+'px),'+
+           'repeating-linear-gradient(180deg,'+col+' 0 1px,transparent 1px '+cell+'px)';
+  }
+  gridU.style.background=lines('#333a47');
+  gridO.style.background=lines('rgba(28,22,10,.5)');
+  renderBlocks(true); renderCut();
+}
+
+function renderBlocks(instant){
+  var seen=Object.create(null), fresh=[];
+  for(var y=0;y<board.H;y++){
+    var row=board.rows[y];
+    for(var i=0;i<row.length;i++){
+      var k=row[i]; seen[k.id]=1;
+      var el=blockEls.get(k.id);
+      if(!el){
+        el=document.createElement('div'); el.className='blk';
+        el.innerHTML='<i class="mk"></i>';
+        el.style.transition='none';
+        blocksEl.appendChild(el); blockEls.set(k.id,el); fresh.push(el);
+      }
+      if(instant) el.style.transition='none';
+      el.setAttribute('data-c',k.color);
+      el.style.left=(k.x0/U*cell)+'px';
+      el.style.top=(y*cell)+'px';
+      el.style.width=((k.x1-k.x0)/U*cell)+'px';
+      el.style.height=cell+'px';
+      el.querySelector('.mk').style.display=((k.x1-k.x0)/U*cell<11)?'none':'';
+    }
+  }
+  blockEls.forEach(function(el,id){
+    if(!seen[id]){
+      el.classList.add('gone');
+      blockEls.delete(id);
+      setTimeout(function(){ if(el.parentNode) el.parentNode.removeChild(el); },280);
+    }
+  });
+  if(fresh.length||instant){
+    requestAnimationFrame(function(){
+      blockEls.forEach(function(el){ el.style.transition=''; });
+    });
+  }
+}
+
+/* ---------- 型のプレビュー ---------- */
+function clampAim(){
+  if(!aim) return;
+  var sh=E.shape(stage.shapes[toolIdx]);
+  aim.px=Math.max(0,Math.min(stage.W-sh.w,aim.px));
+  aim.py=Math.max(0,Math.min(stage.H-sh.h,aim.py));
+}
+
+function currentGot(){
+  if(!aim) return null;
+  var sh=E.shape(stage.shapes[toolIdx]);
+  return E.measure(board, sh, aim.px, aim.py);
+}
+
+function renderCut(){
+  var ro=$('readout'), roV=$('roV'), roSt=$('roSt'), roSub=$('roSub');
+  cutEl.className='cut'; cutEl.innerHTML='';
+  if(reqIdx>=stage.reqs.length || !aim){
+    roV.textContent='—'; roSt.textContent=''; roSt.className='ro-st';
+    ro.className='readout';
+    roSub.textContent = reqIdx>=stage.reqs.length ? 'すべての要求を満たしました' : '箱の上で型を動かしてください';
+    $('bCut').disabled=true;
+    return;
+  }
+  var sh=E.shape(stage.shapes[toolIdx]);
+  var got=E.measure(board,sh,aim.px,aim.py);
+  var req=stage.reqs[reqIdx];
+  var ok=E.matches(got,req);
+
+  for(var i=0;i<sh.cells.length;i++){
+    var c=document.createElement('div'); c.className='cc';
+    c.style.left=((aim.px+sh.cells[i][0])*cell)+'px';
+    c.style.top=((aim.py+sh.cells[i][1])*cell)+'px';
+    c.style.width=cell+'px'; c.style.height=cell+'px';
+    cutEl.appendChild(c);
+  }
+  cutEl.className='cut '+(ok?'ok':'ng');
+
+  var red=E.reduceRatio(got[0],got[1]);
+  roV.innerHTML='<span class="sw a"></span>'+num(got[0])+' : '+num(got[1])+'<span class="sw b" style="margin-left:6px"></span>';
+  if(got[0]+got[1]===0){
+    roSt.textContent='空'; roSt.className='ro-st ng';
+    roSub.textContent='ブロックが入っていません';
+  }else{
+    roSt.textContent = ok?'一致':'不一致';
+    roSt.className='ro-st '+(ok?'ok':'ng');
+    roSub.textContent='比にすると '+red[0]+' : '+red[1]+'　／　要求は '+req[0]+' : '+req[1];
+  }
+  ro.className='readout '+(ok?'good':'bad');
+  $('bCut').disabled=!ok||busy;
+}
+
+/* ---------- 操作 ---------- */
+function posFromEvent(ev){
+  var r=box.getBoundingClientRect();
+  var sh=E.shape(stage.shapes[toolIdx]);
+  var x=(ev.clientX-r.left)/cell, y=(ev.clientY-r.top)/cell;
+  return { px:Math.max(0,Math.min(stage.W-sh.w,Math.round(x-sh.w/2))),
+           py:Math.max(0,Math.min(stage.H-sh.h,Math.round(y-sh.h/2))) };
+}
+
+box.addEventListener('pointermove',function(ev){
+  if(ev.pointerType==='touch'||busy) return;
+  aim=posFromEvent(ev); renderCut();
+});
+box.addEventListener('pointerleave',function(ev){
+  if(ev.pointerType==='touch') return;
+});
+box.addEventListener('pointerdown',function(ev){
+  if(busy) return;
+  ev.preventDefault();
+  aim=posFromEvent(ev); renderCut();
+  if(ev.pointerType!=='touch') tryCut();
+});
+
+function say(t,cls){ var m=$('msg'); m.textContent=t||''; m.className='msg'+(cls?' '+cls:''); }
+
+function tryCut(){
+  if(busy||!aim||reqIdx>=stage.reqs.length) return;
+  var sh=E.shape(stage.shapes[toolIdx]);
+  var got=E.measure(board,sh,aim.px,aim.py);
+  var req=stage.reqs[reqIdx];
+  if(!E.matches(got,req)){
+    box.classList.remove('shake'); void box.offsetWidth; box.classList.add('shake');
+    var red=E.reduceRatio(got[0],got[1]);
+    say(got[0]+got[1]===0 ? 'そこにはブロックがありません。'
+        : 'ここでは '+red[0]+' : '+red[1]+' になります。要求は '+req[0]+' : '+req[1]+' です。','ng');
+    return;
+  }
+  busy=true;
+  hist.push({ board:E.cloneBoard(board), reqIdx:reqIdx });
+  var raw=E.cutOnly(board,sh,aim.px,aim.py);
+  board=raw.board;
+  reqIdx++;
+  renderBlocks(); renderReqs();
+  cutEl.className='cut'; cutEl.innerHTML='';
+  say('要求 '+reqIdx+' を達成（'+num(got[0])+' : '+num(got[1])+'）','ok');
+  setTimeout(function(){
+    E.settle(board);
+    renderBlocks();
+    setTimeout(function(){ busy=false; afterCut(); }, 300);
+  }, 210);
+}
+
+function afterCut(){
+  renderCut();
+  $('bUndo').disabled=hist.length===0;
+  if(reqIdx>=stage.reqs.length){
+    cleared[stage.id]=1; saveCleared(); buildStagebar();
+    var last = STAGES[STAGES.length-1].id===stage.id;
+    var allDone = STAGES.every(function(s){return cleared[s.id];});
+    showDlg(last||allDone?'全ステージクリア':'ステージ '+stage.id+' クリア',
+            last||allDone?'おつかれさまでした。':'要求をすべて満たしました。');
+    return;
+  }
+  // この先に解があるか
+  var n=-1;
+  try{ n=E.solveCount(board, stage.shapes, stage.reqs.slice(reqIdx), 1, null, 60000); }catch(e){ n=-1; }
+  if(n===0) say('この盤面では、残りの要求を満たせません。1手戻してください。','warn');
+}
+
+function undo(){
+  if(!hist.length||busy) return;
+  var h=hist.pop();
+  board=h.board; reqIdx=h.reqIdx;
+  renderBlocks(true); renderReqs(); renderCut();
+  $('bUndo').disabled=hist.length===0;
+  say('');
+}
+
+function load(i){
+  stage=STAGES[i];
+  board=E.makeBoard(stage.W,stage.H,stage.grid); E.settle(board);
+  reqIdx=0; hist=[]; toolIdx=0; aim=null; busy=false;
+  blockEls.forEach(function(el){ if(el.parentNode) el.parentNode.removeChild(el); });
+  blockEls.clear(); blocksEl.innerHTML='';
+  $('stn').textContent='ステージ '+stage.id;
+  $('stt').textContent=stage.title;
+  $('stnote').textContent=stage.note||'';
+  buildStagebar(); buildTools(); renderReqs(); layout(); renderCut();
+  $('bUndo').disabled=true;
+  say('');
+  hideDlg();
+}
+
+function reset(){ var i=STAGES.indexOf(stage); load(i); }
+
+function hint(){
+  if(busy) return;
+  if(reqIdx>=stage.reqs.length){ say('このステージは終わっています。'); return; }
+  var path=[];
+  var n=-1;
+  try{ n=E.solveCount(board, stage.shapes, stage.reqs.slice(reqIdx), 1, path, 200000); }catch(e){ n=-1; }
+  if(n===0){ say('ここからは解けません。1手戻してください。','warn'); return; }
+  if(n<0||!path.length){ say('ヒントを出せませんでした。'); return; }
+  var mv=path[0], sh=E.shape(stage.shapes[mv.s]);
+  toolIdx=mv.s; aim={px:mv.px,py:mv.py};
+  buildTools(); renderCut();
+  say('ここに '+sh.cells.length+'マスの型を当てると要求 '+(reqIdx+1)+' を満たせます。');
+}
+
+/* ---------- ダイアログ ---------- */
+function showDlg(big,sm){
+  $('dBig').textContent=big; $('dSm').textContent=sm;
+  var row=$('dRow'); row.innerHTML='';
+  var i=STAGES.indexOf(stage);
+  if(i<STAGES.length-1){
+    var b1=document.createElement('button'); b1.className='b pri'; b1.textContent='次のステージ';
+    b1.onclick=function(){ load(i+1); }; row.appendChild(b1);
+  }
+  var b2=document.createElement('button'); b2.className='b'; b2.textContent='もう一度';
+  b2.onclick=function(){ reset(); }; row.appendChild(b2);
+  var b3=document.createElement('button'); b3.className='b'; b3.textContent='閉じる';
+  b3.onclick=hideDlg; row.appendChild(b3);
+  setTimeout(function(){ $('veil').classList.add('on'); }, 420);
+}
+function hideDlg(){ $('veil').classList.remove('on'); }
+$('veil').addEventListener('click',function(ev){ if(ev.target===$('veil')) hideDlg(); });
+
+/* ---------- ボタン・キー ---------- */
+$('bCut').onclick=tryCut;
+$('bUndo').onclick=undo;
+$('bReset').onclick=reset;
+$('bHint').onclick=hint;
+
+window.addEventListener('keydown',function(ev){
+  var k=ev.key;
+  if(k==='ArrowLeft'||k==='ArrowRight'||k==='ArrowUp'||k==='ArrowDown'){
+    ev.preventDefault();
+    if(!aim) aim={px:0,py:0};
+    if(k==='ArrowLeft') aim.px--; if(k==='ArrowRight') aim.px++;
+    if(k==='ArrowUp') aim.py--; if(k==='ArrowDown') aim.py++;
+    clampAim(); renderCut(); return;
+  }
+  if(k==='Enter'||k===' '){ ev.preventDefault(); tryCut(); return; }
+  if(k==='z'||k==='Z'){ undo(); return; }
+  if(k==='r'||k==='R'){ reset(); return; }
+  if(k==='h'||k==='H'){ hint(); return; }
+  if(k>='1'&&k<='9'){
+    var i=+k-1; if(i<stage.shapes.length){ toolIdx=i; buildTools(); clampAim(); renderCut(); }
+  }
+});
+window.addEventListener('resize',function(){ layout(); });
+
+load(0);
+
+})();
+</script>
+</body>
+</html>
